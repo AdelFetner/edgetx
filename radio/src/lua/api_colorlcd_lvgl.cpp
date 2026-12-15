@@ -419,11 +419,11 @@ static int lvglBuildWithGroup(lua_State *L,
     lua_pushvalue(L, i);
 
   lv_group_t* prevGroup = lv_group_get_default();
-  LvglWidgetObjectBase* prevParent = luaScriptManager->getTempParent();
-
   lv_group_t* group = parent ? parent->getLvglGroup() : luaScriptManager->getLvglGroup();
   if (group)
     lv_group_set_default(group);
+
+  LvglWidgetObjectBase* prevParent = luaScriptManager->getTempParent();
   if (parent)
     luaScriptManager->setTempParent(parent);
 
@@ -438,30 +438,10 @@ static int lvglBuildWithGroup(lua_State *L,
   return lua_gettop(L) - nargs;
 }
 
-static int luaLvglObj(lua_State *L, std::function<LvglWidgetObject*()> create, bool fullscreenOnly, bool saveRef)
+// Create a new object in the appropriate parent LVGL group
+static int luaLvglObj(lua_State *L, std::function<LvglWidgetObjectBase*()> create, bool fullscreenOnly = false)
 {
   if (luaScriptManager && (!fullscreenOnly || luaScriptManager->isFullscreenOrAppMode())) {
-    return lvglBuildWithGroup(L, nullptr, [&](lua_State* L) {
-      LvglWidgetParams params(L, -1);
-
-      auto obj = create();
-      obj->create(L, 1);
-
-      if (params.hasChildren) addChildren(L, obj);
-
-      obj->push(L, saveRef);
-      return 1;
-    });
-  } else {
-    lua_pushnil(L);
-  }
-
-  return 1;
-}
-
-static int luaLvglObjEx(lua_State *L, std::function<LvglWidgetObjectBase*()> create)
-{
-  if (luaScriptManager) {
     LvglWidgetObjectBase* p = nullptr;
     if (lua_gettop(L) == 2)
       p = LvglWidgetObjectBase::checkLvgl(L, 1, true);
@@ -477,6 +457,25 @@ static int luaLvglObjEx(lua_State *L, std::function<LvglWidgetObjectBase*()> cre
       obj->push(L);
       return 1;
     });
+  } else {
+    lua_pushnil(L);
+  }
+
+  return 1;
+}
+
+// Create a popup window object (manages its own group, created with MainWindow::instance() as the parent)
+static int luaLvglPopupObj(lua_State *L, std::function<LvglWidgetObject*()> create)
+{
+  if (luaScriptManager) {
+    LvglWidgetParams params(L, -1);
+
+    auto obj = create();
+    obj->create(L, 1);
+
+    if (params.hasChildren) addChildren(L, obj);
+
+    obj->push(L, false);
   } else {
     lua_pushnil(L);
   }
@@ -684,7 +683,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(label, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetLabel(); }); })
+  LROT_FUNCENTRY(label, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetLabel(); }); })
   /*luadoc
   @function lvgl.rectangle([parent, ]params)
 
@@ -705,7 +704,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, filled function support added in 2.11.4, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(rectangle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetRectangle(); }); })
+  LROT_FUNCENTRY(rectangle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetRectangle(); }); })
   /*luadoc
   @function lvgl.hline([parent, ]params)
 
@@ -726,7 +725,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(hline, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetHLine(); }); })
+  LROT_FUNCENTRY(hline, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetHLine(); }); })
   /*luadoc
   @function lvgl.vline([parent, ]params)
 
@@ -747,7 +746,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(vline, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetVLine(); }); })
+  LROT_FUNCENTRY(vline, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetVLine(); }); })
   /*luadoc
   @function lvgl.line([parent, ]params)
 
@@ -768,7 +767,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(line, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetLine(); }); })
+  LROT_FUNCENTRY(line, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetLine(); }); })
   /*luadoc
   @function lvgl.triangle([parent, ]params)
 
@@ -789,7 +788,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(triangle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTriangle(); }); })
+  LROT_FUNCENTRY(triangle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTriangle(); }); })
   /*luadoc
   @function lvgl.circle([parent, ]params)
 
@@ -810,7 +809,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(circle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetCircle(); }); })
+  LROT_FUNCENTRY(circle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetCircle(); }); })
   /*luadoc
   @function lvgl.arc([parent, ]params)
 
@@ -840,7 +839,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(arc, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetArc(); }); })
+  LROT_FUNCENTRY(arc, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetArc(); }); })
   /*luadoc
   @function lvgl.image([parent, ]params)
 
@@ -859,7 +858,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(image, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetImage(); }); })
+  LROT_FUNCENTRY(image, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetImage(); }); })
   /*luadoc
   @function lvgl.qrcode([parent, ]params)
 
@@ -878,7 +877,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(qrcode, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetQRCode(); }); })
+  LROT_FUNCENTRY(qrcode, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetQRCode(); }); })
   // Objects - standalone scripts and full screen widgets only
   /*luadoc
   @function lvgl.button([parent, ]params)
@@ -906,7 +905,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(button, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTextButton(); }); })
+  LROT_FUNCENTRY(button, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTextButton(); }); })
   /*luadoc
   @function lvgl.momentaryButton([parent, ]params)
 
@@ -934,7 +933,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(momentaryButton, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetMomentaryButton(); }); })
+  LROT_FUNCENTRY(momentaryButton, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetMomentaryButton(); }); })
   /*luadoc
   @function lvgl.toggle([parent, ]params)
 
@@ -955,7 +954,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(toggle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetToggleSwitch(); }); })
+  LROT_FUNCENTRY(toggle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetToggleSwitch(); }); })
   /*luadoc
   @function lvgl.textEdit([parent, ]params)
 
@@ -977,7 +976,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(textEdit, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTextEdit(); }); })
+  LROT_FUNCENTRY(textEdit, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTextEdit(); }); })
   /*luadoc
   @function lvgl.numberEdit([parent, ]params)
 
@@ -1004,7 +1003,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, edited added in 2.11.5, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(numberEdit, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetNumberEdit(); }); })
+  LROT_FUNCENTRY(numberEdit, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetNumberEdit(); }); })
   /*luadoc
   @function lvgl.choice([parent, ]params)
 
@@ -1032,7 +1031,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, values updatable via lvgl.set() added in 2.11.6, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(choice, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetChoice(); }); })
+  LROT_FUNCENTRY(choice, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetChoice(); }); })
   /*luadoc
   @function lvgl.slider([parent, ]params)
 
@@ -1057,7 +1056,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(slider, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSlider(); }); })
+  LROT_FUNCENTRY(slider, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSlider(); }); })
   /*luadoc
   @function lvgl.verticalSlider([parent, ]params)
 
@@ -1082,7 +1081,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(verticalSlider, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetVerticalSlider(); }); })
+  LROT_FUNCENTRY(verticalSlider, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetVerticalSlider(); }); })
   /*luadoc
   @function lvgl.font([parent, ]params)
 
@@ -1106,7 +1105,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(font, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetFontPicker(); }); })
+  LROT_FUNCENTRY(font, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetFontPicker(); }); })
   /*luadoc
   @function lvgl.align([parent, ]params)
 
@@ -1129,7 +1128,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(align, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetAlignPicker(); }); })
+  LROT_FUNCENTRY(align, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetAlignPicker(); }); })
   /*luadoc
   @function lvgl.color([parent, ]params)
 
@@ -1152,7 +1151,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(color, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetColorPicker(); }); })
+  LROT_FUNCENTRY(color, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetColorPicker(); }); })
   /*luadoc
   @function lvgl.timer([parent, ]params)
 
@@ -1176,7 +1175,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(timer, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTimerPicker(); }); })
+  LROT_FUNCENTRY(timer, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTimerPicker(); }); })
   /*luadoc
   @function lvgl.switch([parent, ]params)
 
@@ -1201,7 +1200,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(switch, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSwitchPicker(); }); })
+  LROT_FUNCENTRY(switch, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSwitchPicker(); }); })
   /*luadoc
   @function lvgl.source([parent, ]params)
 
@@ -1225,7 +1224,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(source, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSourcePicker(); }); })
+  LROT_FUNCENTRY(source, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSourcePicker(); }); })
   /*luadoc
   @function lvgl.file([parent, ]params)
 
@@ -1254,7 +1253,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(file, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetFilePicker(); }); })
+  LROT_FUNCENTRY(file, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetFilePicker(); }); })
   // Containers
   /*luadoc
   @function lvgl.box([parent, ]params)
@@ -1283,7 +1282,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, align added in 2.11.4, borderPad added in 2.11.5, floating added in 2.11.6, scrollBar/scrollDir/scrolled/scrollTo added in 2.11.2
   */
-  LROT_FUNCENTRY(box, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetBox(); }); })
+  LROT_FUNCENTRY(box, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetBox(); }); })
   /*luadoc
   @function lvgl.setting([parent, ]params)
 
@@ -1302,7 +1301,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, title function support added in 2.11.6, floating added in 2.11.6
   */
-  LROT_FUNCENTRY(setting, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSetting(); }); })
+  LROT_FUNCENTRY(setting, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSetting(); }); })
   /*luadoc
   @function lvgl.page(params)
 
@@ -1336,7 +1335,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, title/subtitle function support, menu, prevButton, nextButton, align, and backButton added in 2.11.4, borderPad added in 2.11.5, scrollBar/scrollDir/scrolled/scrollTo added in 2.11.2
   */
-  LROT_FUNCENTRY(page, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetPage(); }, true, true); })
+  LROT_FUNCENTRY(page, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetPage(); }, true); })
   /*luadoc
   @function lvgl.dialog(params)
 
@@ -1357,7 +1356,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0
   */
-  LROT_FUNCENTRY(dialog, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetDialog(); }, false, false); })
+  LROT_FUNCENTRY(dialog, [](lua_State* L) { return luaLvglPopupObj(L, []() { return new LvglWidgetDialog(); }); })
   // Dialogs
   /*luadoc
   @function lvgl.confirm(params)
@@ -1376,7 +1375,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0
   */
-  LROT_FUNCENTRY(confirm, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetConfirmDialog(); }, false, false); })
+  LROT_FUNCENTRY(confirm, [](lua_State* L) { return luaLvglPopupObj(L, []() { return new LvglWidgetConfirmDialog(); }); })
   /*luadoc
   @function lvgl.message(params)
 
@@ -1393,7 +1392,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0
   */
-  LROT_FUNCENTRY(message, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetMessageDialog(); }, false, false); })
+  LROT_FUNCENTRY(message, [](lua_State* L) { return luaLvglPopupObj(L, []() { return new LvglWidgetMessageDialog(); }); })
   /*luadoc
   @function lvgl.menu(params)
 
@@ -1413,7 +1412,7 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.1
   */
-  LROT_FUNCENTRY(menu, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetMenu(); }, false, false); })
+  LROT_FUNCENTRY(menu, [](lua_State* L) { return luaLvglPopupObj(L, []() { return new LvglWidgetMenu(); }); })
   // Object manipulation functions
   LROT_FUNCENTRY(set, luaLvglSet)
   LROT_FUNCENTRY(show, luaLvglShow)
@@ -1508,35 +1507,35 @@ LROT_BEGIN(lvgl_mt, NULL, LROT_MASK_GC_INDEX)
   LROT_FUNCENTRY(clear, luaLvglClear)
   LROT_FUNCENTRY(build, luaLvglBuild)
   // Objects - widgets and standalone scripts
-  LROT_FUNCENTRY(label, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetLabel(); }); })
-  LROT_FUNCENTRY(rectangle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetRectangle(); }); })
-  LROT_FUNCENTRY(hline, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetHLine(); }); })
-  LROT_FUNCENTRY(vline, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetVLine(); }); })
-  LROT_FUNCENTRY(line, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetLine(); }); })
-  LROT_FUNCENTRY(triangle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTriangle(); }); })
-  LROT_FUNCENTRY(circle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetCircle(); }); })
-  LROT_FUNCENTRY(arc, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetArc(); }); })
-  LROT_FUNCENTRY(image, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetImage(); }); })
-  LROT_FUNCENTRY(qrcode, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetQRCode(); }); })
+  LROT_FUNCENTRY(label, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetLabel(); }); })
+  LROT_FUNCENTRY(rectangle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetRectangle(); }); })
+  LROT_FUNCENTRY(hline, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetHLine(); }); })
+  LROT_FUNCENTRY(vline, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetVLine(); }); })
+  LROT_FUNCENTRY(line, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetLine(); }); })
+  LROT_FUNCENTRY(triangle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTriangle(); }); })
+  LROT_FUNCENTRY(circle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetCircle(); }); })
+  LROT_FUNCENTRY(arc, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetArc(); }); })
+  LROT_FUNCENTRY(image, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetImage(); }); })
+  LROT_FUNCENTRY(qrcode, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetQRCode(); }); })
   // Objects - standalone scripts and full screen widgets only
-  LROT_FUNCENTRY(button, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTextButton(); }); })
-  LROT_FUNCENTRY(momentaryButton, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetMomentaryButton(); }); })
-  LROT_FUNCENTRY(toggle, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetToggleSwitch(); }); })
-  LROT_FUNCENTRY(textEdit, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTextEdit(); }); })
-  LROT_FUNCENTRY(numberEdit, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetNumberEdit(); }); })
-  LROT_FUNCENTRY(choice, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetChoice(); }); })
-  LROT_FUNCENTRY(slider, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSlider(); }); })
-  LROT_FUNCENTRY(verticalSlider, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetVerticalSlider(); }); })
-  LROT_FUNCENTRY(font, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetFontPicker(); }); })
-  LROT_FUNCENTRY(align, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetAlignPicker(); }); })
-  LROT_FUNCENTRY(color, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetColorPicker(); }); })
-  LROT_FUNCENTRY(timer, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetTimerPicker(); }); })
-  LROT_FUNCENTRY(switch, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSwitchPicker(); }); })
-  LROT_FUNCENTRY(source, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSourcePicker(); }); })
-  LROT_FUNCENTRY(file, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetFilePicker(); }); })
+  LROT_FUNCENTRY(button, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTextButton(); }); })
+  LROT_FUNCENTRY(momentaryButton, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetMomentaryButton(); }); })
+  LROT_FUNCENTRY(toggle, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetToggleSwitch(); }); })
+  LROT_FUNCENTRY(textEdit, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTextEdit(); }); })
+  LROT_FUNCENTRY(numberEdit, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetNumberEdit(); }); })
+  LROT_FUNCENTRY(choice, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetChoice(); }); })
+  LROT_FUNCENTRY(slider, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSlider(); }); })
+  LROT_FUNCENTRY(verticalSlider, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetVerticalSlider(); }); })
+  LROT_FUNCENTRY(font, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetFontPicker(); }); })
+  LROT_FUNCENTRY(align, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetAlignPicker(); }); })
+  LROT_FUNCENTRY(color, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetColorPicker(); }); })
+  LROT_FUNCENTRY(timer, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetTimerPicker(); }); })
+  LROT_FUNCENTRY(switch, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSwitchPicker(); }); })
+  LROT_FUNCENTRY(source, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSourcePicker(); }); })
+  LROT_FUNCENTRY(file, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetFilePicker(); }); })
   // Containers
-  LROT_FUNCENTRY(box, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetBox(); }); })
-  LROT_FUNCENTRY(setting, [](lua_State* L) { return luaLvglObjEx(L, []() { return new LvglWidgetSetting(); }); })
+  LROT_FUNCENTRY(box, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetBox(); }); })
+  LROT_FUNCENTRY(setting, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetSetting(); }); })
   // Object manipulation functions
   LROT_FUNCENTRY(set, luaLvglSet)
   LROT_FUNCENTRY(show, luaLvglShow)
