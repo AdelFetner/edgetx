@@ -439,9 +439,9 @@ static int lvglBuildWithGroup(lua_State *L,
 }
 
 // Create a new object in the appropriate parent LVGL group
-static int luaLvglObj(lua_State *L, std::function<LvglWidgetObjectBase*()> create, bool fullscreenOnly = false)
+static int luaLvglObj(lua_State *L, std::function<LvglWidgetObjectBase*()> create)
 {
-  if (luaScriptManager && (!fullscreenOnly || luaScriptManager->isFullscreenOrAppMode())) {
+  if (luaScriptManager) {
     LvglWidgetObjectBase* p = nullptr;
     if (lua_gettop(L) == 2)
       p = LvglWidgetObjectBase::checkLvgl(L, 1, true);
@@ -1335,7 +1335,13 @@ LROT_BEGIN(lvgllib, NULL, 0)
 
   @status current Introduced in 2.11.0, title/subtitle function support, menu, prevButton, nextButton, align, and backButton added in 2.11.4, borderPad added in 2.11.5, scrollBar/scrollDir/scrolled/scrollTo added in 2.11.2
   */
-  LROT_FUNCENTRY(page, [](lua_State* L) { return luaLvglObj(L, []() { return new LvglWidgetPage(); }, true); })
+  LROT_FUNCENTRY(page, [](lua_State* L) {
+        // Full screen only
+        if (luaScriptManager && luaScriptManager->isFullscreenOrAppMode())
+          return luaLvglObj(L, []() { return new LvglWidgetPage(); });
+        lua_pushnil(L);
+        return 1;
+      })
   /*luadoc
   @function lvgl.dialog(params)
 
